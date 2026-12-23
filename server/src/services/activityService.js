@@ -12,7 +12,7 @@ export async function recordActivity({ actor, bug = null, project = null, action
 
 export async function getBugActivities(bugId, limit = 50) {
   return Activity.find({ bug: bugId })
-    .populate('actor', 'name email role')
+    .populate('actor', 'name role')
     .sort({ createdAt: -1 })
     .limit(limit)
     .lean();
@@ -20,7 +20,7 @@ export async function getBugActivities(bugId, limit = 50) {
 
 export async function getRecentActivities(filter = {}, limit = 30) {
   return Activity.find(filter)
-    .populate('actor', 'name email role')
+    .populate('actor', 'name role')
     .populate('bug', 'bugId title status severity')
     .populate('project', 'name projectKey')
     .sort({ createdAt: -1 })

@@ -125,7 +125,7 @@ export async function runBugAIAnalysis(bugId, user, options = {}) {
     });
 
     const populated = await AIAnalysis.findById(analysisRecord._id)
-      .populate('requestedBy', 'name email role')
+      .populate('requestedBy', 'name role')
       .lean();
 
     return {

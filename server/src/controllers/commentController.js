@@ -8,7 +8,7 @@ export const listComments = asyncHandler(async (req, res) => {
   const bug = await assertBugAccess(req.params.id, req.user);
 
   const comments = await Comment.find({ bug: bug._id })
-    .populate('author', 'name email role')
+    .populate('author', 'name role')
     .sort({ createdAt: 1 })
     .lean();
 
@@ -37,7 +37,7 @@ export const createComment = asyncHandler(async (req, res) => {
   });
 
   const populated = await Comment.findById(comment._id)
-    .populate('author', 'name email role')
+    .populate('author', 'name role')
     .lean();
 
   res.status(201).json({

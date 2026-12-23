@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
+import { env } from '../config/env.js';
 
 export const USER_ROLES = ['ADMIN', 'DEVELOPER', 'TESTER'];
 export const APPROVAL_STATUSES = ['PENDING', 'APPROVED', 'REJECTED'];
@@ -56,15 +57,29 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    tokenVersion: {
+      type: Number,
+      default: 0,
+    },
+    isBootstrapAdmin: {
+      type: Boolean,
+    },
   },
   { timestamps: true }
+);
+
+// Enforce at most one bootstrap-provisioned admin at the database engine level without blocking later admin-created admins
+userSchema.index(
+  { isBootstrapAdmin: 1 },
+  { unique: true, partialFilterExpression: { isBootstrapAdmin: true } }
 );
 
 userSchema.pre('save', async function hashPassword(next) {
   if (!this.isModified('password')) {
     return next();
   }
-  this.password = await bcrypt.hash(this.password, 10);
+  const rounds = Math.max(10, Math.min(14, env.bcryptRounds));
+  this.password = await bcrypt.hash(this.password, rounds);
   next();
 });
 
@@ -75,6 +90,8 @@ userSchema.methods.comparePassword = function comparePassword(candidate) {
 userSchema.set('toJSON', {
   transform(_doc, ret) {
     delete ret.password;
+    delete ret.tokenVersion;
+    delete ret.isBootstrapAdmin;
     delete ret.__v;
     return ret;
   },

@@ -19,7 +19,7 @@ export const listBugAnalyses = asyncHandler(async (req, res) => {
   const bug = await assertBugAccess(req.params.id, req.user);
 
   const analyses = await AIAnalysis.find({ bug: bug._id })
-    .populate('requestedBy', 'name email role')
+    .populate('requestedBy', 'name role')
     .sort({ createdAt: -1 })
     .lean();
 
@@ -35,7 +35,7 @@ export const getAnalysisById = asyncHandler(async (req, res) => {
   }
 
   const analysis = await AIAnalysis.findById(req.params.analysisId)
-    .populate('requestedBy', 'name email role')
+    .populate('requestedBy', 'name role')
     .populate('bug', 'bugId title status severity project')
     .lean();
 
@@ -75,7 +75,7 @@ export const listRecentAnalyses = asyncHandler(async (req, res) => {
       select: 'bugId title status severity priority project affectedModule',
       populate: { path: 'project', select: 'name projectKey' },
     })
-    .populate('requestedBy', 'name email role')
+    .populate('requestedBy', 'name role')
     .sort({ createdAt: -1 })
     .limit(40)
     .lean();

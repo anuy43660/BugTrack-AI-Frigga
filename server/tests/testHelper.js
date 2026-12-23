@@ -2,15 +2,17 @@ import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import mongoose from 'mongoose';
+import request from 'supertest';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { createApp } from '../src/app.js';
 import { fileStorage } from '../src/utils/storage.js';
+import { provisionInitialAdmin } from '../src/services/bootstrapAdminService.js';
 
 let mongod;
 let originalUploadBaseDir;
 let tempUploadDir;
 
-export async function setupTestDb() {
+export async function setupTestDb(appOptions = {}) {
   process.env.NODE_ENV = 'test';
   process.env.JWT_SECRET = 'test_jwt_secret_minimum_32_characters_long';
 
@@ -21,7 +23,7 @@ export async function setupTestDb() {
 
   mongod = await MongoMemoryServer.create();
   await mongoose.connect(mongod.getUri());
-  return createApp();
+  return createApp(appOptions);
 }
 
 export async function clearTestDb() {
@@ -43,6 +45,19 @@ export async function teardownTestDb() {
   if (originalUploadBaseDir) {
     fileStorage.baseDir = originalUploadBaseDir;
   }
+}
+
+export async function createTestAdmin(
+  app,
+  { name = 'Workspace Admin', email = 'admin@test.dev', password = 'Password123!' } = {}
+) {
+  const admin = await provisionInitialAdmin({ name, email, password });
+  const loginRes = await request(app).post('/api/auth/login').send({ email, password });
+  return {
+    admin,
+    adminToken: loginRes.body.data.token,
+    loginRes,
+  };
 }
 
 // Minimal valid 1x1 PNG buffer for upload and multimodal tests

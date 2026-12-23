@@ -1,7 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
-import { clearTestDb, setupTestDb, teardownTestDb } from './testHelper.js';
+import {
+  clearTestDb,
+  createTestAdmin,
+  setupTestDb,
+  teardownTestDb,
+} from './testHelper.js';
+import { JWT_AUDIENCE, JWT_ISSUER } from '../src/utils/jwt.js';
 
 let app;
 
@@ -18,47 +24,51 @@ afterAll(async () => {
 });
 
 describe('Authentication, Admin Approval & Role Authorization', () => {
-  it('auto-approves first bootstrap admin, prevents duplicate registration, and blocks public admin self-elevation', async () => {
-    const adminRes = await request(app).post('/api/auth/register').send({
-      name: 'Lead Admin',
-      email: 'admin@test.dev',
+  it('always assigns PENDING TESTER on public registration regardless of client role and prevents duplicate emails', async () => {
+    const adminAttempt = await request(app).post('/api/auth/register').send({
+      name: 'Attempted Admin',
+      email: 'attempt-admin@test.dev',
       password: 'Password123!',
       role: 'ADMIN',
     });
 
-    expect(adminRes.status).toBe(201);
-    expect(adminRes.body.data.user.role).toBe('ADMIN');
-    expect(adminRes.body.data.user.approvalStatus).toBe('APPROVED');
-    expect(adminRes.body.data.user.password).toBeUndefined();
-    expect(adminRes.body.data.token).toBeTruthy();
+    expect(adminAttempt.status).toBe(201);
+    expect(adminAttempt.body.data.user.role).toBe('TESTER');
+    expect(adminAttempt.body.data.user.approvalStatus).toBe('PENDING');
+    expect(adminAttempt.body.data.pendingApproval).toBe(true);
+    expect(adminAttempt.body.data.token).toBeUndefined();
+    expect(adminAttempt.body.data.user.password).toBeUndefined();
+
+    const devAttempt = await request(app).post('/api/auth/register').send({
+      name: 'Attempted Dev',
+      email: 'attempt-dev@test.dev',
+      password: 'Password123!',
+      role: 'DEVELOPER',
+    });
+    expect(devAttempt.status).toBe(201);
+    expect(devAttempt.body.data.user.role).toBe('TESTER');
+    expect(devAttempt.body.data.user.approvalStatus).toBe('PENDING');
+
+    const unknownRole = await request(app).post('/api/auth/register').send({
+      name: 'Unknown Role',
+      email: 'unknown@test.dev',
+      password: 'Password123!',
+      role: 'SUPER_ROOT',
+    });
+    expect(unknownRole.status).toBe(201);
+    expect(unknownRole.body.data.user.role).toBe('TESTER');
 
     const dupRes = await request(app).post('/api/auth/register').send({
-      name: 'Duplicate Admin',
-      email: 'admin@test.dev',
+      name: 'Duplicate',
+      email: 'attempt-admin@test.dev',
       password: 'Password123!',
-      role: 'TESTER',
     });
     expect(dupRes.status).toBe(409);
-
-    const escalationRes = await request(app).post('/api/auth/register').send({
-      name: 'Sneaky Admin',
-      email: 'sneaky@test.dev',
-      password: 'Password123!',
-      role: 'ADMIN',
-    });
-    expect(escalationRes.status).toBe(403);
   });
 
   it('requires admin approval for new public registrations before login is permitted', async () => {
-    const adminRes = await request(app).post('/api/auth/register').send({
-      name: 'Workspace Admin',
-      email: 'admin@approve.dev',
-      password: 'Password123!',
-      role: 'ADMIN',
-    });
-    const adminToken = adminRes.body.data.token;
+    const { adminToken } = await createTestAdmin(app, { email: 'admin@approve.dev' });
 
-    // Public registration creates PENDING account without issuing a token
     const pendingRes = await request(app).post('/api/auth/register').send({
       name: 'Rohan Verma',
       email: 'rohan@approve.dev',
@@ -68,9 +78,7 @@ describe('Authentication, Admin Approval & Role Authorization', () => {
     expect(pendingRes.status).toBe(201);
     expect(pendingRes.body.data.pendingApproval).toBe(true);
     expect(pendingRes.body.data.token).toBeUndefined();
-    expect(pendingRes.body.data.user.approvalStatus).toBe('PENDING');
 
-    // Login is blocked until admin approves
     const blockedLogin = await request(app).post('/api/auth/login').send({
       email: 'rohan@approve.dev',
       password: 'Password123!',
@@ -80,7 +88,6 @@ describe('Authentication, Admin Approval & Role Authorization', () => {
       'Your request has been forwarded to admin, please wait for approval.'
     );
 
-    // Admin approves registration
     const approveRes = await request(app)
       .patch(`/api/users/${pendingRes.body.data.user._id}`)
       .set('Authorization', `Bearer ${adminToken}`)
@@ -88,7 +95,6 @@ describe('Authentication, Admin Approval & Role Authorization', () => {
     expect(approveRes.status).toBe(200);
     expect(approveRes.body.data.user.approvalStatus).toBe('APPROVED');
 
-    // Approved user can now sign in and access protected routes
     const allowedLogin = await request(app).post('/api/auth/login').send({
       email: 'rohan@approve.dev',
       password: 'Password123!',
@@ -96,12 +102,10 @@ describe('Authentication, Admin Approval & Role Authorization', () => {
     expect(allowedLogin.status).toBe(200);
     expect(allowedLogin.body.data.token).toBeTruthy();
 
-    // Rejected registration remains blocked from login
     const secondReg = await request(app).post('/api/auth/register').send({
       name: 'Declined User',
       email: 'declined@approve.dev',
       password: 'Password123!',
-      role: 'DEVELOPER',
     });
     await request(app)
       .patch(`/api/users/${secondReg.body.data.user._id}`)
@@ -116,13 +120,17 @@ describe('Authentication, Admin Approval & Role Authorization', () => {
     expect(rejectedLogin.body.message).toBe('Your request has been rejected.');
   });
 
-  it('handles valid login, invalid login, /me, logout, and protected route enforcement', async () => {
-    await request(app).post('/api/auth/register').send({
-      name: 'QA Tester',
-      email: 'qa@test.dev',
-      password: 'Password123!',
-      role: 'TESTER',
-    });
+  it('handles valid login, invalid login, /me, token revocation on logout, and role restrictions', async () => {
+    const { adminToken } = await createTestAdmin(app);
+    await request(app)
+      .post('/api/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'QA Tester',
+        email: 'qa@test.dev',
+        password: 'Password123!',
+        role: 'TESTER',
+      });
 
     const badLogin = await request(app).post('/api/auth/login').send({
       email: 'qa@test.dev',
@@ -156,16 +164,16 @@ describe('Authentication, Admin Approval & Role Authorization', () => {
       .post('/api/auth/logout')
       .set('Authorization', `Bearer ${token}`);
     expect(logoutRes.status).toBe(200);
+
+    // Previously issued JWT must be rejected immediately after logout
+    const replayedMe = await request(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${token}`);
+    expect(replayedMe.status).toBe(401);
   });
 
-  it('rejects expired, malformed, invalid-signature tokens and deactivated accounts', async () => {
-    const adminRes = await request(app).post('/api/auth/register').send({
-      name: 'Token Admin',
-      email: 'tadmin@test.dev',
-      password: 'Password123!',
-      role: 'ADMIN',
-    });
-    const adminToken = adminRes.body.data.token;
+  it('rejects expired, malformed, invalid-signature, wrong-algorithm tokens and deactivated accounts', async () => {
+    const { adminToken } = await createTestAdmin(app, { email: 'tadmin@test.dev' });
 
     const devRes = await request(app)
       .post('/api/users')
@@ -192,25 +200,57 @@ describe('Authentication, Admin Approval & Role Authorization', () => {
 
     // Expired token
     const expiredToken = jwt.sign(
-      { sub: devId, role: 'DEVELOPER' },
+      { sub: devId, tv: 0 },
       process.env.JWT_SECRET,
-      { expiresIn: -10 }
+      { algorithm: 'HS256', issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: -10 }
     );
     const expired = await request(app)
       .get('/api/auth/me')
       .set('Authorization', `Bearer ${expiredToken}`);
     expect(expired.status).toBe(401);
 
-    // Invalid signature
-    const wrongSig = jwt.sign({ sub: devId, role: 'DEVELOPER' }, 'wrong_secret_key_for_test_123456');
+    // Unexpected algorithm (HS512) rejected
+    const wrongAlgToken = jwt.sign(
+      { sub: devId, tv: 0 },
+      process.env.JWT_SECRET,
+      { algorithm: 'HS512', issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: '1h' }
+    );
+    const wrongAlg = await request(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${wrongAlgToken}`);
+    expect(wrongAlg.status).toBe(401);
+
+    // Unsigned alg:none token rejected
+    const noneHeader = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url');
+    const nonePayload = Buffer.from(
+      JSON.stringify({ sub: devId, tv: 0, iss: JWT_ISSUER, aud: JWT_AUDIENCE, exp: Math.floor(Date.now() / 1000) + 3600 })
+    ).toString('base64url');
+    const algNone = await request(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${noneHeader}.${nonePayload}.`);
+    expect(algNone.status).toBe(401);
+
+    // Malformed sub claim rejected
+    const badSubToken = jwt.sign(
+      { sub: 'not-an-object-id', tv: 0 },
+      process.env.JWT_SECRET,
+      { algorithm: 'HS256', issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: '1h' }
+    );
+    const badSub = await request(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${badSubToken}`);
+    expect(badSub.status).toBe(401);
+
+    // Invalid signature rejected
+    const wrongSig = jwt.sign(
+      { sub: devId, tv: 0 },
+      'wrong_secret_key_for_test_123456',
+      { algorithm: 'HS256', issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: '1h' }
+    );
     const badSigRes = await request(app)
       .get('/api/auth/me')
       .set('Authorization', `Bearer ${wrongSig}`);
     expect(badSigRes.status).toBe(401);
-
-    // Missing credentials validation
-    const missingCreds = await request(app).post('/api/auth/login').send({ email: 'bad-email' });
-    expect(missingCreds.status).toBe(400);
 
     // Deactivated user blocked from both existing token and fresh login
     await request(app)

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import { clearTestDb, setupTestDb, teardownTestDb } from './testHelper.js';
+import { clearTestDb, createTestAdmin, setupTestDb, teardownTestDb } from './testHelper.js';
 
 let app;
 
@@ -18,13 +18,7 @@ afterAll(async () => {
 
 describe('Security Controls: Cross-Project Access, Spoofed Uploads & Validation', () => {
   it('blocks cross-project bug reads, screenshot downloads, and unauthorized AI analysis', async () => {
-    const adminRes = await request(app).post('/api/auth/register').send({
-      name: 'Admin',
-      email: 'sec-admin@test.dev',
-      password: 'Password123!',
-      role: 'ADMIN',
-    });
-    const adminToken = adminRes.body.data.token;
+    const { adminToken } = await createTestAdmin(app, { name: 'Admin', email: 'sec-admin@test.dev' });
 
     const testerACreated = await request(app)
       .post('/api/users')
@@ -99,13 +93,7 @@ describe('Security Controls: Cross-Project Access, Spoofed Uploads & Validation'
   });
 
   it('rejects spoofed image uploads whose bytes do not match PNG/JPG/WEBP magic headers', async () => {
-    const adminRes = await request(app).post('/api/auth/register').send({
-      name: 'Admin',
-      email: 'upload-admin@test.dev',
-      password: 'Password123!',
-      role: 'ADMIN',
-    });
-    const adminToken = adminRes.body.data.token;
+    const { adminToken } = await createTestAdmin(app, { name: 'Admin', email: 'upload-admin@test.dev' });
 
     const projRes = await request(app)
       .post('/api/projects')
@@ -134,13 +122,7 @@ describe('Security Controls: Cross-Project Access, Spoofed Uploads & Validation'
   });
 
   it('rejects oversized uploads (>5MB) and safely ignores NoSQL operator injection in query params', async () => {
-    const adminRes = await request(app).post('/api/auth/register').send({
-      name: 'Sec Admin',
-      email: 'sec2@test.dev',
-      password: 'Password123!',
-      role: 'ADMIN',
-    });
-    const adminToken = adminRes.body.data.token;
+    const { adminToken } = await createTestAdmin(app, { name: 'Sec Admin', email: 'sec2@test.dev' });
 
     const projRes = await request(app)
       .post('/api/projects')

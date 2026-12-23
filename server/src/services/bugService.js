@@ -56,10 +56,10 @@ export async function assertBugAccess(bugId, user) {
   }
   const bug = await Bug.findById(bugId)
     .populate('project', 'name projectKey status members')
-    .populate('reportedBy', 'name email role')
-    .populate('assignedTo', 'name email role')
-    .populate('verifiedBy', 'name email role')
-    .populate('statusHistory.changedBy', 'name email role');
+    .populate('reportedBy', 'name role')
+    .populate('assignedTo', 'name role')
+    .populate('verifiedBy', 'name role')
+    .populate('statusHistory.changedBy', 'name role');
 
   if (!bug) {
     throw new ApiError(404, 'Bug report not found');
@@ -124,8 +124,8 @@ export async function createBugReport(payload, files, user) {
 
     return Bug.findById(bug._id)
       .populate('project', 'name projectKey')
-      .populate('reportedBy', 'name email role')
-      .populate('assignedTo', 'name email role');
+      .populate('reportedBy', 'name role')
+      .populate('assignedTo', 'name role');
   } catch (err) {
     await Promise.all(savedScreenshots.map((shot) => fileStorage.deleteFile(shot.storageKey)));
     throw err;
@@ -136,8 +136,8 @@ export async function assignBugDeveloper(bugId, developerId, adminUser) {
   const bug = await assertBugAccess(bugId, adminUser);
 
   const developer = await User.findById(developerId);
-  if (!developer || !developer.isActive) {
-    throw new ApiError(404, 'Selected developer account not found or inactive');
+  if (!developer || !developer.isActive || developer.approvalStatus !== 'APPROVED') {
+    throw new ApiError(404, 'Selected developer account not found, inactive, or not approved');
   }
   if (developer.role !== 'DEVELOPER') {
     throw new ApiError(400, 'Bugs can only be assigned to users with the DEVELOPER role');

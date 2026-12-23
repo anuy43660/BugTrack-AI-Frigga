@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import {
   clearTestDb,
+  createTestAdmin,
   SAMPLE_PNG_BUFFER,
   setupTestDb,
   teardownTestDb,
@@ -22,13 +23,7 @@ afterAll(async () => {
 });
 
 async function seedActorsAndProject() {
-  const adminRes = await request(app).post('/api/auth/register').send({
-    name: 'Admin User',
-    email: 'admin@wf.dev',
-    password: 'Password123!',
-    role: 'ADMIN',
-  });
-  const adminToken = adminRes.body.data.token;
+  const { adminToken } = await createTestAdmin(app, { name: 'Admin User', email: 'admin@wf.dev' });
 
   const devCreated = await request(app)
     .post('/api/users')

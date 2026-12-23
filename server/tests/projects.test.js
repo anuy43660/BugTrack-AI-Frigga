@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import { clearTestDb, setupTestDb, teardownTestDb } from './testHelper.js';
+import { clearTestDb, createTestAdmin, setupTestDb, teardownTestDb } from './testHelper.js';
 
 let app;
 
@@ -18,13 +18,7 @@ afterAll(async () => {
 
 describe('Project CRUD, Archiving & Membership Access Control', () => {
   it('supports create, read, update, archive, membership enforcement, and safe delete', async () => {
-    const adminRes = await request(app).post('/api/auth/register').send({
-      name: 'Project Admin',
-      email: 'padmin@test.dev',
-      password: 'Password123!',
-      role: 'ADMIN',
-    });
-    const adminToken = adminRes.body.data.token;
+    const { adminToken } = await createTestAdmin(app, { name: 'Project Admin', email: 'padmin@test.dev' });
 
     const memberRes = await request(app)
       .post('/api/users')

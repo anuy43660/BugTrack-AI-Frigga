@@ -20,8 +20,8 @@ export const listProjects = asyncHandler(async (req, res) => {
   }
 
   const projects = await Project.find(filter)
-    .populate('members', 'name email role isActive')
-    .populate('createdBy', 'name email role')
+    .populate('members', 'name role isActive')
+    .populate('createdBy', 'name role')
     .sort({ createdAt: -1 })
     .lean();
 
@@ -80,9 +80,13 @@ export const createProject = asyncHandler(async (req, res) => {
   }
 
   const memberIds = Array.from(new Set([...(data.members || []), req.user._id.toString()]));
-  const validUsersCount = await User.countDocuments({ _id: { $in: memberIds } });
+  const validUsersCount = await User.countDocuments({
+    _id: { $in: memberIds },
+    isActive: true,
+    approvalStatus: 'APPROVED',
+  });
   if (validUsersCount !== memberIds.length) {
-    throw new ApiError(400, 'One or more specified project members do not exist');
+    throw new ApiError(400, 'All project members must be active and approved users');
   }
 
   const project = await Project.create({
@@ -101,8 +105,8 @@ export const createProject = asyncHandler(async (req, res) => {
   });
 
   const populated = await Project.findById(project._id)
-    .populate('members', 'name email role')
-    .populate('createdBy', 'name email role');
+    .populate('members', 'name role')
+    .populate('createdBy', 'name role');
 
   res.status(201).json({
     success: true,
@@ -113,13 +117,13 @@ export const createProject = asyncHandler(async (req, res) => {
 export const getProjectById = asyncHandler(async (req, res) => {
   const project = await assertProjectAccess(req.params.id, req.user);
   await project.populate([
-    { path: 'members', select: 'name email role isActive' },
-    { path: 'createdBy', select: 'name email role' },
+    { path: 'members', select: 'name role isActive' },
+    { path: 'createdBy', select: 'name role' },
   ]);
 
   const bugs = await Bug.find({ project: project._id })
-    .populate('reportedBy', 'name email role')
-    .populate('assignedTo', 'name email role')
+    .populate('reportedBy', 'name role')
+    .populate('assignedTo', 'name role')
     .sort({ createdAt: -1 })
     .limit(50)
     .lean();
@@ -136,9 +140,13 @@ export const updateProject = asyncHandler(async (req, res) => {
 
   if (data.members) {
     const uniqueMembers = Array.from(new Set(data.members));
-    const count = await User.countDocuments({ _id: { $in: uniqueMembers } });
+    const count = await User.countDocuments({
+      _id: { $in: uniqueMembers },
+      isActive: true,
+      approvalStatus: 'APPROVED',
+    });
     if (count !== uniqueMembers.length) {
-      throw new ApiError(400, 'One or more specified project members do not exist');
+      throw new ApiError(400, 'All project members must be active and approved users');
     }
     project.members = uniqueMembers;
   }
@@ -157,8 +165,8 @@ export const updateProject = asyncHandler(async (req, res) => {
   });
 
   const populated = await Project.findById(project._id)
-    .populate('members', 'name email role')
-    .populate('createdBy', 'name email role');
+    .populate('members', 'name role')
+    .populate('createdBy', 'name role');
 
   res.status(200).json({
     success: true,

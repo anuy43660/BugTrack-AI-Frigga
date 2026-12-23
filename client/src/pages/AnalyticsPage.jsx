@@ -66,7 +66,7 @@ export function AnalyticsPage() {
                   <tr key={dev.developerId} className="hover:bg-slate-50">
                     <td className="px-5 py-3">
                       <p className="font-medium text-slate-900">{dev.name}</p>
-                      <p className="text-xs text-slate-500">{dev.email}</p>
+                      {dev.email && <p className="text-xs text-slate-500">{dev.email}</p>}
                     </td>
                     <td className="px-5 py-3 font-mono text-xs">{dev.assigned}</td>
                     <td className="px-5 py-3 font-mono text-xs text-amber-700">{dev.inProgress}</td>

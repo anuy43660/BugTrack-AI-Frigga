@@ -12,13 +12,17 @@ async function startServer() {
   }
 
   const app = createApp();
-  const server = app.listen(env.port, () => {
-    console.log(`BugTrack AI server running on port ${env.port} (${env.nodeEnv})`);
+  const host = process.env.HOST || '0.0.0.0';
+  const server = app.listen(env.port, host, () => {
+    console.log(`BugTrack AI server running on http://${host}:${env.port} (${env.nodeEnv})`);
   });
 
-  const shutdown = async () => {
+  const shutdown = () => {
+    const forceTimer = setTimeout(() => process.exit(1), 10_000);
+    forceTimer.unref();
     server.close(async () => {
-      await disconnectDatabase();
+      clearTimeout(forceTimer);
+      await disconnectDatabase().catch(() => {});
       process.exit(0);
     });
   };

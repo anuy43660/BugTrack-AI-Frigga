@@ -24,6 +24,8 @@ const MAGIC_SIGNATURES = [
   },
 ];
 
+const SAFE_STORAGE_KEY_REGEX = /^[a-zA-Z0-9._-]+$/;
+
 export function detectImageSignature(buffer) {
   if (!Buffer.isBuffer(buffer)) {
     return null;
@@ -48,7 +50,7 @@ class LocalFileStorage {
 
     await this.ensureDir();
     const filename = `${Date.now()}-${crypto.randomBytes(12).toString('hex')}${detected.ext}`;
-    const fullPath = path.join(this.baseDir, filename);
+    const fullPath = this.resolveSafePath(filename);
     await fs.writeFile(fullPath, buffer);
 
     return {
@@ -61,11 +63,38 @@ class LocalFileStorage {
   }
 
   resolveSafePath(storageKey) {
-    const cleanKey = path.basename(storageKey);
-    const targetPath = path.resolve(this.baseDir, cleanKey);
-    if (!targetPath.startsWith(path.resolve(this.baseDir))) {
+    if (typeof storageKey !== 'string' || !storageKey || storageKey.includes('\0')) {
       throw new Error('Invalid storage key');
     }
+
+    // Reject absolute paths, separators, and traversal segments outright
+    if (
+      path.isAbsolute(storageKey) ||
+      storageKey.includes('/') ||
+      storageKey.includes('\\') ||
+      storageKey === '.' ||
+      storageKey === '..' ||
+      storageKey.includes('..') ||
+      !SAFE_STORAGE_KEY_REGEX.test(storageKey)
+    ) {
+      throw new Error('Unsafe storage key rejected');
+    }
+
+    const resolvedBase = path.resolve(this.baseDir);
+    const targetPath = path.resolve(resolvedBase, storageKey);
+    const relative = path.relative(resolvedBase, targetPath);
+
+    // Path-segment containment prevents sibling-directory prefix bypasses
+    if (
+      !relative ||
+      relative.startsWith('..') ||
+      path.isAbsolute(relative) ||
+      relative.includes(path.sep) ||
+      !targetPath.startsWith(`${resolvedBase}${path.sep}`)
+    ) {
+      throw new Error('Storage path escapes upload directory');
+    }
+
     return targetPath;
   }
 

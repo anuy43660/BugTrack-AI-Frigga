@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import express from 'express';
+import mongoose from 'mongoose';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
@@ -14,6 +15,7 @@ import bugRoutes from './routes/bugRoutes.js';
 import commentRoutes from './routes/commentRoutes.js';
 import aiRoutes from './routes/aiRoutes.js';
 import analyticsRoutes from './routes/analyticsRoutes.js';
+import { createCsrfProtection, getTrustedOrigins, normalizeOrigin } from './middleware/csrfMiddleware.js';
 import { errorHandler, notFoundHandler } from './middleware/errorMiddleware.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -26,8 +28,14 @@ export function createApp(options = {}) {
     options.serveClient ??
     (nodeEnv === 'production' || process.env.SERVE_CLIENT === 'true');
   const clientDistDir = options.clientDistDir || DEFAULT_CLIENT_DIST;
+  const trustProxy =
+    options.trustProxy !== undefined
+      ? options.trustProxy
+      : nodeEnv === 'production'
+        ? env.trustProxy || 1
+        : env.trustProxy;
 
-  app.set('trust proxy', 1);
+  app.set('trust proxy', trustProxy);
 
   app.use(
     helmet({
@@ -47,26 +55,26 @@ export function createApp(options = {}) {
     })
   );
 
-  const allowedOrigins = (process.env.CLIENT_URL || env.clientUrl || '')
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean);
+  const originOptions = {
+    nodeEnv,
+    trustedOrigins: options.trustedOrigins,
+  };
 
   app.use(
-    cors({
-      origin(origin, callback) {
-        // Allow same-origin requests, server-to-server tools, and configured origins
-        if (!origin || allowedOrigins.includes(origin) || serveClient) {
-          return callback(null, true);
-        }
-        return callback(null, false);
-      },
-      credentials: true,
+    cors((req, callback) => {
+      const originHeader = req.get('origin');
+      if (!originHeader) {
+        return callback(null, { origin: false, credentials: true });
+      }
+      const normalized = normalizeOrigin(originHeader);
+      const allowedOrigins = getTrustedOrigins(originOptions);
+      const isAllowed = Boolean(normalized && allowedOrigins.has(normalized));
+      return callback(null, { origin: isAllowed, credentials: true });
     })
   );
 
   if (nodeEnv !== 'test') {
-    app.use(morgan('dev'));
+    app.use(morgan(nodeEnv === 'production' ? 'combined' : 'dev'));
   }
 
   app.use(express.json({ limit: '2mb' }));
@@ -78,11 +86,13 @@ export function createApp(options = {}) {
       success: true,
       service: 'bugtrack-ai',
       environment: nodeEnv,
+      database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
       timestamp: new Date().toISOString(),
       aiConfigured: Boolean(process.env.NVIDIA_API_KEY),
     });
   });
 
+  app.use('/api', createCsrfProtection(originOptions));
   app.use('/api/auth', authRoutes);
   app.use('/api/users', userRoutes);
   app.use('/api/projects', projectRoutes);

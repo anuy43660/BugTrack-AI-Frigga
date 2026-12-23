@@ -135,7 +135,9 @@ export function ProjectDetailPage() {
               >
                 <div className="min-w-0">
                   <p className="truncate text-xs font-medium text-slate-900">{member.name}</p>
-                  <p className="truncate text-[11px] text-slate-500">{member.email}</p>
+                  {member.email && (
+                    <p className="truncate text-[11px] text-slate-500">{member.email}</p>
+                  )}
                 </div>
                 <RoleBadge role={member.role} />
               </div>

@@ -101,8 +101,8 @@ export const listBugs = asyncHandler(async (req, res) => {
   const [bugs, total] = await Promise.all([
     Bug.find(filter)
       .populate('project', 'name projectKey')
-      .populate('reportedBy', 'name email role')
-      .populate('assignedTo', 'name email role')
+      .populate('reportedBy', 'name role')
+      .populate('assignedTo', 'name role')
       .sort({ [sortBy]: sortOrder })
       .skip(skip)
       .limit(limit)
@@ -155,7 +155,7 @@ export const getBugById = asyncHandler(async (req, res) => {
     findRelatedBugs(bug, accessibleProjectIds, 5),
     getBugActivities(bug._id, 40),
     AIAnalysis.findOne({ bug: bug._id, analysisStatus: 'COMPLETED' })
-      .populate('requestedBy', 'name email role')
+      .populate('requestedBy', 'name role')
       .sort({ createdAt: -1 })
       .lean(),
     AIAnalysis.countDocuments({ bug: bug._id, analysisStatus: 'COMPLETED' }),

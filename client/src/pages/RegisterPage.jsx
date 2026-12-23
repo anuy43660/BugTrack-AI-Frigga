@@ -12,7 +12,6 @@ import {
   Loader2,
   Lock,
   Mail,
-  Shield,
   Sparkles,
   User,
 } from 'lucide-react';
@@ -23,8 +22,13 @@ import { AuthShell } from '../components/layout/AuthShell';
 const registerSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters'),
   email: z.string().email('Enter a valid email address'),
-  password: z.string().min(8, 'Password must be at least 8 characters'),
-  role: z.enum(['TESTER', 'DEVELOPER']),
+  password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters')
+    .refine(
+      (val) => new TextEncoder().encode(val).length <= 72,
+      'Password must not exceed 72 bytes'
+    ),
 });
 
 export function RegisterPage() {
@@ -40,7 +44,6 @@ export function RegisterPage() {
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(registerSchema),
-    defaultValues: { role: 'TESTER' },
   });
 
   const onSubmit = async (values) => {
@@ -210,28 +213,10 @@ export function RegisterPage() {
           )}
         </div>
 
-        <div>
-          <label
-            htmlFor="register-role"
-            className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300"
-          >
-            Role
-          </label>
-          <div className="group relative">
-            <Shield
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-blue-600 dark:group-focus-within:text-blue-400"
-              aria-hidden="true"
-            />
-            <select
-              id="register-role"
-              className="input-field h-10 rounded-xl border-slate-200/90 bg-slate-50/70 pl-10 transition-all duration-150 focus:border-blue-600 focus:bg-white focus:ring-2 focus:ring-blue-600/20 dark:border-slate-800 dark:bg-slate-950/70 dark:focus:border-blue-500 dark:focus:bg-slate-950 dark:focus:ring-blue-500/20"
-              {...register('role')}
-            >
-              <option value="TESTER">QA Tester (Report bugs & verify fixes)</option>
-              <option value="DEVELOPER">Developer (Investigate & resolve bugs)</option>
-            </select>
-          </div>
-        </div>
+        <p className="rounded-lg border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-[11px] leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400">
+          Public registrations start as <strong>QA Tester</strong> pending administrator approval.
+          An admin can update your role after approval.
+        </p>
 
         <button
           type="submit"

@@ -22,14 +22,19 @@ export const listUsers = asyncHandler(async (req, res) => {
     filter.approvalStatus = req.query.approvalStatus;
   }
 
-  // Non-admins only see approved, active team members
+  // Non-admins only see approved, active team members without exposing email addresses
+  const selectFields =
+    req.user.role === 'ADMIN'
+      ? 'name email role avatar isActive approvalStatus approvedAt createdAt'
+      : 'name role avatar isActive';
+
   if (req.user.role !== 'ADMIN') {
     filter.isActive = true;
     filter.approvalStatus = { $nin: ['PENDING', 'REJECTED'] };
   }
 
   const users = await User.find(filter)
-    .select('name email role avatar isActive approvalStatus approvedAt createdAt')
+    .select(selectFields)
     .sort({ createdAt: -1 })
     .lean();
 
@@ -85,8 +90,16 @@ export const updateUserByAdmin = asyncHandler(async (req, res) => {
     throw new ApiError(400, 'Administrators cannot deactivate their own account');
   }
 
-  if (data.role !== undefined) target.role = data.role;
-  if (data.isActive !== undefined) target.isActive = data.isActive;
+  if (data.role !== undefined && data.role !== target.role) {
+    target.role = data.role;
+    target.tokenVersion = (target.tokenVersion || 0) + 1;
+  }
+  if (data.isActive !== undefined) {
+    target.isActive = data.isActive;
+    if (data.isActive === false) {
+      target.tokenVersion = (target.tokenVersion || 0) + 1;
+    }
+  }
 
   if (data.approvalStatus !== undefined) {
     target.approvalStatus = data.approvalStatus;
@@ -97,14 +110,15 @@ export const updateUserByAdmin = asyncHandler(async (req, res) => {
       await recordActivity({
         actor: req.user._id,
         action: 'USER_APPROVED',
-        description: `${req.user.name} approved registration for ${target.name} (${target.email})`,
+        description: `${req.user.name} approved registration for ${target.name}`,
       });
     } else if (data.approvalStatus === 'REJECTED') {
       target.isActive = false;
+      target.tokenVersion = (target.tokenVersion || 0) + 1;
       await recordActivity({
         actor: req.user._id,
         action: 'USER_REJECTED',
-        description: `${req.user.name} declined registration for ${target.name} (${target.email})`,
+        description: `${req.user.name} declined registration for ${target.name}`,
       });
     }
   }

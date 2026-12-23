@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import {
   clearTestDb,
+  createTestAdmin,
   SAMPLE_PNG_BUFFER,
   setupTestDb,
   teardownTestDb,
@@ -66,14 +67,8 @@ const VALID_AI_PAYLOAD = {
 };
 
 async function createSampleBugWithScreenshot(attachImage = true) {
-  const adminRes = await request(app).post('/api/auth/register').send({
-    name: 'Admin',
-    email: 'ai-admin@test.dev',
-    password: 'Password123!',
-    role: 'ADMIN',
-  });
-  const adminToken = adminRes.body.data.token;
-  const adminUser = await User.findById(adminRes.body.data.user._id);
+  const { admin, adminToken } = await createTestAdmin(app, { name: 'Admin', email: 'ai-admin@test.dev' });
+  const adminUser = await User.findById(admin._id);
 
   const projectRes = await request(app)
     .post('/api/projects')

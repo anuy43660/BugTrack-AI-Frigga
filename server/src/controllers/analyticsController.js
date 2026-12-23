@@ -10,15 +10,10 @@ async function buildScopeFilters(user) {
   if (accessibleProjectIds === null) {
     return { projectMatch: {}, bugMatch: {}, activityMatch: {} };
   }
+  // Scope non-admin analytics strictly to projects where the user is an active member
   return {
     projectMatch: { _id: { $in: accessibleProjectIds } },
-    bugMatch: {
-      $or: [
-        { project: { $in: accessibleProjectIds } },
-        { reportedBy: user._id },
-        { assignedTo: user._id },
-      ],
-    },
+    bugMatch: { project: { $in: accessibleProjectIds } },
     activityMatch: { project: { $in: accessibleProjectIds } },
   };
 }
@@ -102,7 +97,22 @@ async function computeBugAnalytics(bugMatch) {
   return { bySeverity, byStatus, byProject: byProjectRaw, monthlyTrend };
 }
 
-async function computeDeveloperOverview(bugMatch) {
+async function computeDeveloperOverview(bugMatch, includeEmail = false) {
+  const projection = {
+    _id: 0,
+    developerId: '$_id',
+    name: '$dev.name',
+    assigned: 1,
+    inProgress: 1,
+    fixed: 1,
+    closed: 1,
+    reopened: 1,
+    resolved: { $add: ['$fixed', '$closed'] },
+  };
+  if (includeEmail) {
+    projection.email = '$dev.email';
+  }
+
   return Bug.aggregate([
     { $match: { ...bugMatch, assignedTo: { $ne: null } } },
     {
@@ -132,20 +142,7 @@ async function computeDeveloperOverview(bugMatch) {
       },
     },
     { $unwind: '$dev' },
-    {
-      $project: {
-        _id: 0,
-        developerId: '$_id',
-        name: '$dev.name',
-        email: '$dev.email',
-        assigned: 1,
-        inProgress: 1,
-        fixed: 1,
-        closed: 1,
-        reopened: 1,
-        resolved: { $add: ['$fixed', '$closed'] },
-      },
-    },
+    { $project: projection },
     { $sort: { resolved: -1, assigned: -1 } },
   ]);
 }
@@ -175,7 +172,7 @@ export const getDashboardAnalytics = asyncHandler(async (req, res) => {
       status: { $ne: 'Closed' },
     }),
     computeBugAnalytics(bugMatch),
-    computeDeveloperOverview(bugMatch),
+    computeDeveloperOverview(bugMatch, req.user.role === 'ADMIN'),
     getRecentActivities(activityMatch, 12),
     AIAnalysis.countDocuments({ bug: { $in: accessibleBugIds }, analysisStatus: 'COMPLETED' }),
   ]);
@@ -225,7 +222,7 @@ export const getBugAnalytics = asyncHandler(async (req, res) => {
 
 export const getDeveloperAnalytics = asyncHandler(async (req, res) => {
   const { bugMatch } = await buildScopeFilters(req.user);
-  const developers = await computeDeveloperOverview(bugMatch);
+  const developers = await computeDeveloperOverview(bugMatch, req.user.role === 'ADMIN');
 
   res.status(200).json({
     success: true,
