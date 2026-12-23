@@ -1,0 +1,23 @@
+{
+  "name": "bugtrack-ai",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "BugTrack AI - Intelligent Bug Tracking, Visual Analysis & Root Cause Investigation Platform",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "install:server": "npm --prefix server install",
+    "install:client": "npm --prefix client install",
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "dev": "node scripts/dev.js",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
+    "render:build": "npm run install:all && npm run build",
+    "start": "node scripts/start-prod.js",
+    "test": "npm --prefix server test",
+    "seed": "npm --prefix server run seed"
+  }
+}

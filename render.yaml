@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: bugtrack-ai
+    runtime: node
+    rootDir: .
+    buildCommand: npm run render:build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: NVIDIA_API_KEY
+        sync: false
+      - key: NVIDIA_BASE_URL
+        value: https://integrate.api.nvidia.com/v1
+      - key: NVIDIA_MODEL
+        value: nvidia/nemotron-3.5-super-vl-120b-a12b
+      - key: NVIDIA_TIMEOUT_MS
+        value: 90000
+      - key: MAX_FILE_SIZE_MB
+        value: 5
+      - key: MAX_SCREENSHOTS_PER_BUG
+        value: 5
