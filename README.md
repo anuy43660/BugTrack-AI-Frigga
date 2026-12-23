@@ -105,10 +105,9 @@ Running `npm run seed` on an empty database creates 4 sample accounts (local dev
 
 | Role | Name | Email | Development Password |
 | --- | --- | --- | --- |
-| `ADMIN` | Anish Kumar | `admin@bugtrack.dev` | `Password123!` |
-| `DEVELOPER` | Suraj Verma | `suraj.dev@bugtrack.dev` | `Password123!` |
-| `DEVELOPER` | Sunny Sharma | `sunny.dev@bugtrack.dev` | `Password123!` |
-| `TESTER` | Priya Nair | `priya.qa@bugtrack.dev` | `Password123!` |
+| `ADMIN` | Anish Kumar | `admin@gmail.com` | `Password123!` |
+| `DEVELOPER` | Suraj Verma | `suraj.dev@gmail.com` | `Password123!` |
+| `TESTER` | Priya Nair | `priya.qa@gmail.com` | `Password123!` |
 
 > Do not use sample seed credentials in production. Use `npm run provision:admin` for production initial administrator setup.
 
